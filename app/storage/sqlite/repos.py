@@ -19,6 +19,12 @@ from app.storage.models import (
     Source as DBSource,
     Weight as DBWeight
 )
+from app.storage.abstract_repos import (
+    AbstractContactRepository,
+    AbstractLeadRepository,
+    AbstractOperatorRepository,
+    AbstractSourceRepository
+)
 
 
 class AbstractBaseSQLiteRepository(ABC):
@@ -28,12 +34,10 @@ class AbstractBaseSQLiteRepository(ABC):
         self._session = session
 
 
-class SQLiteOperatorRepository(AbstractBaseSQLiteRepository):
+class SQLiteOperatorRepository(AbstractOperatorRepository, AbstractBaseSQLiteRepository):
     """ Репозиторий операторов """
 
     async def put(self, operator: DomainOperator) -> None:
-        """ Добавить/обновить оператора """
-
         model_data = operator.model_dump()
         id = model_data.pop('id')
 
@@ -48,8 +52,6 @@ class SQLiteOperatorRepository(AbstractBaseSQLiteRepository):
             )
 
     async def get(self, operator_id: UUID) -> DomainOperator | None:
-        """ Получить оператора по ID """
-
         from_db = await self._session.scalar(
             select(DBOperator).where(DBOperator.id == operator_id)
         )
@@ -60,21 +62,29 @@ class SQLiteOperatorRepository(AbstractBaseSQLiteRepository):
             load_limit=from_db.load_limit
         )
 
-    async def delete(self, operator_id: UUID) -> None:
-        """ Удалить оператора """
+    async def get_all(self) -> list[DomainOperator]:
+        from_db = await self._session.scalars(select(DBOperator))
+        return [
+            DomainOperator(
+                id=item.id,
+                description=item.description,
+                is_active=item.is_active,
+                load_limit=item.load_limit
+            )
+            for item in from_db
+        ]
 
+    async def delete(self, operator_id: UUID) -> None:
         async with self._session.begin():
             await self._session.execute(
                 delete(DBOperator).where(DBOperator.id == operator_id)
             )
 
 
-class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
+class SQLiteSourceRepository(AbstractSourceRepository, AbstractBaseSQLiteRepository):
     """ Репозиторий источников """
 
     async def put(self, source: DomainSource) -> None:
-        """ Добавить/обновить источник """
-
         model_data = source.model_dump()
         id = model_data.pop('id')
 
@@ -89,8 +99,6 @@ class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
             )
 
     async def get(self, source_id: UUID) -> DomainSource | None:
-        """ Получить источник по ID """
-
         from_db = await self._session.scalar(
             select(DBSource).where(DBSource.id == source_id)
         )
@@ -100,8 +108,6 @@ class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
         )
 
     async def add_operator(self, source_id: UUID, operator_id: UUID, weight: int) -> None:
-        """ Установить вес оператора """
-
         data = dict(
             source_id=source_id,
             operator_id=operator_id,
@@ -127,8 +133,6 @@ class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
             )
 
     async def delete_operator(self, source_id: UUID, operator_id: UUID) -> None:
-        """ Удалить оператора для источника """
-
         async with self._session.begin():
             await self._session.execute(
                 delete(DBWeight)
@@ -139,8 +143,6 @@ class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
             )
 
     async def get_operators(self, source_id: UUID) -> list[tuple[DomainOperator, int]]:
-        """ Получить операторов и развесовки """
-
         subquery = select(DBWeight).where(DBWeight.source_id == source_id).subquery('source_weight')
         DBWeight_aliased = aliased(DBWeight, subquery)
 
@@ -165,8 +167,6 @@ class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
         ]
 
     async def get_free_operators(self, source_id: UUID) -> list[tuple[DomainOperator, int]]:
-        """ Получить свободных операторов и развесовки """
-
         weights_subquery = select(DBWeight).where(DBWeight.source_id == source_id).subquery('source_weight')
         DBWeight_aliased = aliased(DBWeight, weights_subquery)
 
@@ -203,20 +203,16 @@ class SQLiteSourceRepository(AbstractBaseSQLiteRepository):
         ]
 
     async def delete(self, source_id: UUID) -> None:
-        """ Удалить источник """
-
         async with self._session.begin():
             await self._session.execute(
                 delete(DBSource).where(DBSource.id == source_id)
             )
 
 
-class SQLiteLeadRepository(AbstractBaseSQLiteRepository):
+class SQLiteLeadRepository(AbstractLeadRepository, AbstractBaseSQLiteRepository):
     """ Репозиторий лидов """
 
     async def put(self, lead: DomainLead) -> None:
-        """ Добавить/обновить лида """
-
         model_data = lead.model_dump()
         id = model_data.pop('id')
 
@@ -231,32 +227,42 @@ class SQLiteLeadRepository(AbstractBaseSQLiteRepository):
             )
 
     async def get(self, lead_id: UUID) -> DomainLead | None:
-        """ Получить лида по ID """
-
         from_db = await self._session.scalar(
             select(DBLead).where(DBLead.id == lead_id)
         )
+        if from_db is None:
+            return
+        return DomainLead(
+            id=from_db.id,
+            phone=from_db.phone
+        )
 
+    async def get_all(self):
+        from_db = await self._session.scalars(select(DBLead))
+        return [DomainLead(id=item.id, phone=item.phone) for item in from_db]
+
+    async def get_by_phone(self, phone) -> DomainLead | None:
+        from_db = await self._session.scalar(
+            select(DBLead).where(DBLead.phone == phone)
+        )
+        if from_db is None:
+            return
         return DomainLead(
             id=from_db.id,
             phone=from_db.phone
         )
 
     async def delete(self, lead_id: UUID) -> None:
-        """ Удалить лида """
-
         async with self._session.begin():
             await self._session.execute(
                 delete(DBLead).where(DBLead.id == lead_id)
             )
 
 
-class SQLiteContactRepository(AbstractBaseSQLiteRepository):
+class SQLiteContactRepository(AbstractContactRepository, AbstractBaseSQLiteRepository):
     """ Репозиторий контактов """
 
     async def put(self, contact: DomainContact) -> None:
-        """ Добавить/обновить контакт """
-
         id = contact.id
         model_data = dict(
             date=contact.date,
@@ -299,8 +305,6 @@ class SQLiteContactRepository(AbstractBaseSQLiteRepository):
             )
 
     async def get(self, contact_id: UUID) -> DomainContact:
-        """ Получить контакт по ID """
-
         contact_from_db = await self._session.scalar(
             select(DBContact).where(DBContact.id == contact_id)
         )
@@ -337,9 +341,53 @@ class SQLiteContactRepository(AbstractBaseSQLiteRepository):
             processed=contact_from_db.processed
         )
 
-    async def delete(self, contact_id: UUID) -> None:
-        """ Удалить контакт """
+    async def get_contacts(self, lead_id: UUID, only_active: bool = True) -> list[DomainContact]:
+        active_contracts_query = (
+            select(DBContact)
+            .where(~DBContact.processed, DBContact.lead_id == lead_id)
+            .subquery('active_contact')
+        ) if only_active else (
+            select(DBContact).where(DBContact.lead_id == lead_id).subquery('active_contact')
+        )
+        DBContact_aliased = aliased(DBContact, active_contracts_query)
 
+        lead_query = select(DBLead).where(DBLead.id == lead_id).subquery('target_lead')
+        DBLead_aliased = aliased(DBLead, lead_query)
+
+        query = select(DBLead_aliased, DBContact_aliased, DBSource, DBOperator).select_from(
+            lead_query
+            .join(active_contracts_query, DBContact_aliased.lead_id == DBLead_aliased.id)
+            .join(DBSource, DBContact_aliased.source_id == DBSource.id)
+            .join(DBOperator, DBContact_aliased.operator_id == DBOperator.id)
+        )
+
+        results = await self._session.execute(query)
+        contacts = []
+        for lead, contact, source, operator in results.all():
+            contacts.append(
+                DomainContact(
+                    id=contact.id,
+                    date=contact.date,
+                    lead=DomainLead(
+                        id=lead.id,
+                        phone=lead.phone
+                    ),
+                    source=DomainSource(
+                        id=source.id,
+                        description=source.description
+                    ),
+                    operator=DomainOperator(
+                        id=operator.id,
+                        description=operator.description,
+                        is_active=operator.is_active,
+                        load_limit=operator.load_limit
+                    ),
+                    processed=contact.processed
+                )
+            )
+        return contacts
+
+    async def delete(self, contact_id: UUID) -> None:
         async with self._session.begin():
             await self._session.execute(
                 delete(DBContact).where(DBContact.id == contact_id)
