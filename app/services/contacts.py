@@ -41,8 +41,10 @@ class ContactService:
             raise ValueError("This source does not exist")
 
         free_operators = await self._source_repo.get_free_operators(source_id)
-        operator = choose_operator(free_operators)
+        if not len(free_operators):
+            raise LookupError("No free operators")
 
+        operator = choose_operator(free_operators)
         new_contact = Contact(
             lead=lead,
             source=source,
