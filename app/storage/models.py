@@ -18,7 +18,7 @@ class Source(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     """ ID источника """
 
-    description: Mapped[str] = mapped_column(nullable=False)
+    description: Mapped[str] = mapped_column(nullable=False, unique=True)
     """ Описание """
 
 
@@ -28,7 +28,7 @@ class Operator(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     """ ID оператора """
 
-    description: Mapped[str] = mapped_column(nullable=False)
+    description: Mapped[str] = mapped_column(nullable=False, unique=True)
     """ Описание """
 
     is_active: Mapped[bool] = mapped_column(nullable=False)
@@ -57,7 +57,7 @@ class Lead(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     """ ID лида """
 
-    phone: Mapped[str] = mapped_column(unique=True, nullable=False)
+    phone: Mapped[str] = mapped_column(nullable=False, unique=True)
     """ Номер телефона """
 
 
