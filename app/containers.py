@@ -20,6 +20,10 @@ class Container(DeclarativeContainer):
     wiring_config = WiringConfiguration(
         modules=(
             'app.main',
+            'app.services.contacts',
+            'app.services.leads',
+            'app.services.operators',
+            'app.services.sources',
         )
     )
 
